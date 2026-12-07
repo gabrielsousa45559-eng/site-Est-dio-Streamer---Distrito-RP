@@ -12,6 +12,10 @@ Aplicação Next.js separada do bot, com páginas públicas, login Discord, áre
 
 O site não conseguirá consultar dados até o MySQL estar configurado, as migrações aplicadas e o bot/API ligados. O endpoint da API aceita apenas requests do servidor com bearer token.
 
+## Publicação na Shard Cloud
+
+O arquivo `.shardcloud` define o repositório como uma aplicação Next.js de produção, com build seguido do start na porta 80, conforme a exigência do proxy Shard Cloud. Conecte este repositório e a branch `main` na área Deploys; novos pushes podem disparar o redeploy automático. Configure os valores do `.env.example` como variáveis de ambiente no painel da hospedagem.
+
 ## Escopo inicial
 
 - Página pública de transmissões e ranking mensal alimentada pela API.

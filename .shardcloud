@@ -1,0 +1,8 @@
+DISPLAY_NAME=Estudio Streamer Distrito RP
+DESCRIPTION=Site oficial de criadores e streamers da Distrito RP
+MAIN=package.json
+LANGUAGE=node
+MEMORY=1024
+VERSION=recommended
+SUBDOMAIN=distritostreamers
+CUSTOM_COMMAND=npm run build && npm run start

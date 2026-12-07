@@ -2,10 +2,11 @@
   "name": "distrito-streamers-web",
   "version": "1.0.0",
   "private": true,
+  "engines": { "node": ">=20.19.0" },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start --hostname 0.0.0.0 --port 80"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
