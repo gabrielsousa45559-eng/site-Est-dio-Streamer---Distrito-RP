@@ -4,7 +4,14 @@ import Discord from 'next-auth/providers/discord';
 const staffRoles = (process.env.DISCORD_STAFF_ROLE_IDS ?? '').split(',').map((role) => role.trim()).filter(Boolean);
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [Discord({ authorization: { params: { scope: 'identify guilds.members.read' } } })],
+  providers: [
+    Discord({
+      // O Discord envia `iss` no callback; declarar o issuer evita o fallback
+      // do Auth.js para https://authjs.dev e permite validar a resposta corretamente.
+      issuer: 'https://discord.com',
+      authorization: { params: { scope: 'identify guilds.members.read' } },
+    }),
+  ],
   callbacks: {
     async jwt({ token, account }) {
       if (account?.access_token) token.discordAccessToken = account.access_token;
