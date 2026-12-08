@@ -14,8 +14,20 @@ const formatHours = (minutes: number) => `${(minutes / 60).toFixed(1)}h`;
 export default async function StaffPage({ searchParams }: { searchParams: Promise<{ tier?: string }> }) {
   const session = await auth();
   if (!session?.user) redirect('/');
-  const user = session.user as typeof session.user & { isStaff?: boolean };
-  if (!user.isStaff) return <main className="mx-auto min-h-screen max-w-3xl px-5 py-12"><Link href="/" className="text-sm text-yellow-300">← Voltar ao site</Link><section className="glass mt-7 rounded-3xl p-7"><p className="text-xs font-bold tracking-[.18em] text-yellow-300">ÁREA RESTRITA</p><h1 className="mt-2 text-3xl font-black">Acesso da equipe não identificado</h1><p className="mt-4 text-sm leading-6 text-neutral-300">Entre com a conta Discord que tem o cargo da equipe. Se você já tem o cargo, confira se o ID dele está em <code>DISCORD_STAFF_ROLE_IDS</code> nas variáveis do site e se o bot está online. A permissão é verificada pelo bot no servidor.</p></section></main>;
+  const user = session.user as typeof session.user & { isStaff?: boolean; staffAccessIssue?: string };
+  if (!user.isStaff) {
+    const details: Record<string, string> = {
+      missing_api_config: 'O site não recebeu BOT_API_URL, BOT_API_TOKEN ou DISCORD_GUILD_ID. Confira as variáveis no app do site.',
+      invalid_staff_role_ids: 'DISCORD_STAFF_ROLE_IDS está vazio ou não contém IDs numéricos de cargos Discord, separados por vírgula.',
+      bot_api_token_rejected: 'O bot recusou BOT_API_TOKEN. Ele precisa ser igual a API_BEARER_TOKEN nas variáveis do app do bot.',
+      bot_role_route_missing: 'O bot ainda está com uma versão anterior. Atualize/reinicie o app do bot para carregar a consulta de cargos.',
+      bot_api_unreachable: 'O site não conseguiu consultar o bot. Confira se ele está online e se BOT_API_URL aponta para o domínio público do bot.',
+      invalid_role_response: 'O bot respondeu sem a lista de cargos. Confira os logs do app do bot.',
+      role_checked: 'A consulta funcionou, mas nenhum cargo do seu usuário corresponde aos IDs em DISCORD_STAFF_ROLE_IDS.',
+    };
+    const reason = user.staffAccessIssue?.startsWith('role_lookup_http_') ? `A consulta de cargos retornou HTTP ${user.staffAccessIssue.slice('role_lookup_http_'.length)}. Veja os logs do app do bot.` : details[user.staffAccessIssue ?? ''] ?? 'Entre com a conta Discord que tem o cargo de equipe e confirme que está no servidor configurado.';
+    return <main className="mx-auto min-h-screen max-w-3xl px-5 py-12"><Link href="/" className="text-sm text-yellow-300">← Voltar ao site</Link><section className="glass mt-7 rounded-3xl p-7"><p className="text-xs font-bold tracking-[.18em] text-yellow-300">ÁREA RESTRITA</p><h1 className="mt-2 text-3xl font-black">Acesso da equipe não identificado</h1><p className="mt-4 text-sm leading-6 text-neutral-300">{reason}</p></section></main>;
+  }
   const { tier = 'ALL' } = await searchParams;
 
   let weekly: Report | null = null; let monthly: Report | null = null; let streamers: StaffStreamer[] = []; let issue = '';
