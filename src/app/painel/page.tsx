@@ -43,7 +43,7 @@ export default async function PanelPage() {
     </header>
 
     {issue && <div className="glass mt-6 rounded-2xl border-amber-500/20 p-5 text-sm text-amber-100">{issue}<p className="mt-2 text-xs text-neutral-400">Confira se o bot está online e se `BOT_API_URL` e `BOT_API_TOKEN` estão configurados no site.</p></div>}
-    {!profile && !issue && <section className="glass mt-6 rounded-2xl p-6"><h2 className="text-xl font-bold">Seu cadastro ainda não está ativo</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-400">Quando seu formulário de streamer for aprovado, este painel mostrará suas metas, horas aprovadas, lives, vouchers e posição nos rankings.</p><Link href="/regras" className="mt-5 inline-flex rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black">Ver níveis e requisitos</Link></section>}
+    {!profile && !issue && <section className="glass mt-6 rounded-2xl p-6"><h2 className="text-xl font-bold">Seu perfil de streamer ainda não foi cadastrado</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-400">O painel identifica você pelo Discord conectado, mas dar o cargo manualmente no servidor não cria o registro com metas, lives e métricas. Esse perfil é criado quando a equipe aprova seu formulário. Se você já foi aprovado, peça à equipe para conferir se aprovou o formulário usando este mesmo ID do Discord.</p><Link href="/regras" className="mt-5 inline-flex rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black">Ver níveis e requisitos</Link></section>}
 
     {profile && <>
       <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

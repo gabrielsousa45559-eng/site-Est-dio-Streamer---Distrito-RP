@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowUpRight, Radio, Trophy, Users, Clock3, ShieldCheck, Play } from 'lucide-react';
 import { botApi, BotApiError, type Live, type Rank } from '@/lib/bot-api';
-import { auth, signIn } from '@/auth';
+import { auth, signIn, signOut } from '@/auth';
 
 function duration(minutes: number) { return `${Math.floor(minutes / 60)}h ${minutes % 60}m`; }
 async function liveData() { try { return { data: await botApi<Live[]>('live'), error: '' }; } catch (error) { return { data: [], error: error instanceof BotApiError ? error.message : 'API indisponível.' }; } }
@@ -15,12 +15,11 @@ async function rankingData(period: 'week' | 'month') { try { return { data: awai
 
 export default async function Home() {
   const [session, lives, weekly, monthly] = await Promise.all([auth(), liveData(), rankingData('week'), rankingData('month')]);
-  const member = session?.user ? session.user as typeof session.user & { isStaff?: boolean } : undefined;
   return <main className="min-h-screen">
     <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
       <Link href="/" className="flex items-center gap-3"><Image src="/estudio-streamer-logo-animada.gif" alt="Logo Estúdio Streamer Distrito RP" width={56} height={56} unoptimized className="size-12 rounded-full object-cover ring-1 ring-yellow-400/40"/><span><b className="block text-sm tracking-[.18em]">DISTRITO RP</b><small className="text-xs text-neutral-500">ESTÚDIO STREAMER</small></span></Link>
       <nav className="hidden items-center gap-7 text-sm text-neutral-400 md:flex"><a href="#ao-vivo">Ao vivo</a><a href="#ranking">Ranking</a><a href="#programa">Programa</a></nav>
-      <div className="flex gap-2">{member?.isStaff && <Link href="/staff" className="rounded-lg border border-white/10 px-4 py-2 text-sm">Equipe</Link>}{session ? <Link href="/painel" className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-black">Meu painel</Link> : <form action={async () => { 'use server'; await signIn('discord'); }}><button className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-black">Entrar com Discord</button></form>}</div>
+      <div className="flex flex-wrap justify-end gap-2">{session ? <><Link href="/painel" className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-black">Área do streamer</Link><Link href="/staff" className="rounded-lg border border-white/10 px-4 py-2 text-sm">Área staff</Link><form action={async () => { 'use server'; await signOut({ redirectTo: '/' }); }}><button className="rounded-lg border border-white/10 px-4 py-2 text-sm">Sair</button></form></> : <form action={async () => { 'use server'; await signIn('discord'); }}><button className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-black">Entrar com Discord</button></form>}</div>
     </header>
     <section className="grain relative mx-auto max-w-7xl overflow-hidden px-6 pb-14 pt-16 md:rounded-3xl md:border md:border-yellow-500/15 md:px-14 md:py-20">
       <div className="pointer-events-none absolute -right-24 -top-40 size-[34rem] rounded-full bg-yellow-500/10 blur-[120px]"/>

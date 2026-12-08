@@ -3,6 +3,27 @@ import Discord from 'next-auth/providers/discord';
 
 const staffRoles = (process.env.DISCORD_STAFF_ROLE_IDS ?? '').split(',').map((role) => role.trim()).filter(Boolean);
 
+async function isStaffMember(discordId: string): Promise<boolean | undefined> {
+  const base = process.env.BOT_API_URL;
+  const apiToken = process.env.BOT_API_TOKEN;
+  const guildId = process.env.DISCORD_GUILD_ID;
+  if (!base || !apiToken || !guildId || !staffRoles.length) return undefined;
+  try {
+    const url = new URL(`/api/v1/members/${encodeURIComponent(discordId)}/roles`, base);
+    url.searchParams.set('guildId', guildId);
+    const response = await fetch(url, {
+      headers: { authorization: `Bearer ${apiToken}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) return undefined;
+    const result = await response.json() as { roleIds?: string[] };
+    return (result.roleIds ?? []).some((roleId) => staffRoles.includes(roleId));
+  } catch {
+    return undefined;
+  }
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Discord({
@@ -13,24 +34,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token, account }) {
-      if (account?.access_token) token.discordAccessToken = account.access_token;
+    async jwt({ token }) {
+      if (token.sub) {
+        const status = await isStaffMember(token.sub);
+        // Se o bot/API estiver temporariamente fora, preserva o último estado conhecido.
+        if (status !== undefined) token.isStaff = status;
+      }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
-        if (token.sub) (session.user as typeof session.user & { id?: string; isStaff?: boolean }).id = token.sub;
-        const accessToken = token.discordAccessToken as string | undefined;
-        const guildId = process.env.DISCORD_GUILD_ID;
-        if (accessToken && guildId) {
-          try {
-            const response = await fetch(`https://discord.com/api/v10/users/@me/guilds/${guildId}/member`, { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' });
-            if (response.ok) {
-              const member = await response.json() as { roles?: string[] };
-              (session.user as typeof session.user & { isStaff?: boolean }).isStaff = (member.roles ?? []).some((role) => staffRoles.includes(role));
-            }
-          } catch { /* Se a verificação falhar, não concede acesso staff. */ }
-        }
+        const user = session.user as typeof session.user & { id?: string; isStaff?: boolean };
+        if (token.sub) user.id = token.sub;
+        user.isStaff = token.isStaff === true;
       }
       return session;
     },

@@ -15,7 +15,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   const session = await auth();
   if (!session?.user) redirect('/');
   const user = session.user as typeof session.user & { isStaff?: boolean };
-  if (!user.isStaff) redirect('/');
+  if (!user.isStaff) return <main className="mx-auto min-h-screen max-w-3xl px-5 py-12"><Link href="/" className="text-sm text-yellow-300">← Voltar ao site</Link><section className="glass mt-7 rounded-3xl p-7"><p className="text-xs font-bold tracking-[.18em] text-yellow-300">ÁREA RESTRITA</p><h1 className="mt-2 text-3xl font-black">Acesso da equipe não identificado</h1><p className="mt-4 text-sm leading-6 text-neutral-300">Entre com a conta Discord que tem o cargo da equipe. Se você já tem o cargo, confira se o ID dele está em <code>DISCORD_STAFF_ROLE_IDS</code> nas variáveis do site e se o bot está online. A permissão é verificada pelo bot no servidor.</p></section></main>;
   const { tier = 'ALL' } = await searchParams;
 
   let weekly: Report | null = null; let monthly: Report | null = null; let streamers: StaffStreamer[] = []; let issue = '';
