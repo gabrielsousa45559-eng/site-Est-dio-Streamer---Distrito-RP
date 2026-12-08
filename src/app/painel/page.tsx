@@ -1,20 +1,78 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { botApi, BotApiError } from '@/lib/bot-api';
 
-type Profile = { displayName: string | null; cityId: string | null; level: string | null; active: boolean; lives: Array<{ title: string; link: string; startedAt: string }>; absences: Array<{ reason: string; expectedReturn: string }> };
+type Metric = { id: string; status: string; durationMinutes: number; submittedAt: string; proofUrl: string; reviewReason: string | null };
+type Profile = {
+  displayName: string | null; cityId: string | null; level: string | null; active: boolean;
+  lives: Array<{ id: string; title: string; link: string; startedAt: string; endedAt: string | null; durationMinutes: number | null }>;
+  absences: Array<{ reason: string; expectedReturn: string }>;
+  metrics: Metric[]; vouchers: Array<{ code: string; amount: number; cycle: string; createdAt: string }>;
+  goals: { weeklyMinutes: number; monthlyMinutes: number; prizeMinimumMinutes: number };
+  progress: { weeklyApprovedMinutes: number; monthlyApprovedMinutes: number; approvedMinutes: number };
+  rankings: { weekly: number | null; monthly: number | null };
+};
+
+const hours = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}min`;
+const levelName = (level: string | null) => level?.replace('_', ' ') ?? 'Aguardando aprovação';
+const category = (level: string | null) => level === 'LEVEL_3' || level === 'LEVEL_4' ? 'Criador veterano' : 'Streamer iniciante';
+
 export default async function PanelPage() {
   const session = await auth();
   if (!session?.user) redirect('/');
   const discordId = (session.user as typeof session.user & { id?: string }).id;
-  let profile: Profile | null = null; let issue = '';
-  if (discordId) try { profile = await botApi<Profile>(`streamers/${discordId}`); } catch (error) { issue = error instanceof BotApiError ? error.message : 'Não foi possível consultar seu perfil.'; }
-  return <main className="mx-auto min-h-screen max-w-5xl px-5 py-10"><Link href="/" className="text-sm text-yellow-300">← Voltar ao site</Link><div className="mt-8"><p className="text-xs font-bold tracking-[.18em] text-yellow-300">ÁREA DO CRIADOR</p><h1 className="mt-2 text-4xl font-black">Olá, {profile?.displayName ?? session.user.name ?? 'criador'}.</h1><p className="mt-3 text-neutral-400">Seu espaço para acompanhar a atividade registrada pelo bot.</p></div>
-    {issue && <div className="glass mt-8 rounded-2xl border-amber-500/20 p-5 text-sm text-amber-100">{issue}<p className="mt-2 text-xs text-neutral-400">Configure a API do bot e conclua o setup do banco para carregar os dados.</p></div>}
-    {profile && <div className="mt-8 grid gap-4 sm:grid-cols-2"><Card title="Nível atual" value={profile.level?.replace('_',' ') ?? 'Aguardando aprovação'}/><Card title="ID na cidade" value={profile.cityId ?? 'Não cadastrado'}/><Card title="Situação" value={profile.absences?.length ? 'Ausência registrada' : profile.active ? 'Ativo' : 'Perfil criado'}/><Card title="Live atual" value={profile.lives?.[0]?.title ?? 'Offline'}/></div>}
-    {profile?.lives?.[0] && <a href={profile.lives[0].link} target="_blank" className="mt-5 inline-block rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Abrir minha live</a>}
-    <div className="glass mt-8 rounded-2xl p-6"><h2 className="text-xl font-bold">Próximas ferramentas</h2><p className="mt-2 text-sm leading-6 text-neutral-400">Relatórios pessoais, histórico de métricas aprovadas, vouchers e registro de ausência serão exibidos aqui usando os dados sincronizados do bot.</p></div>
+  let profile: Profile | null = null;
+  let issue = '';
+  if (discordId) {
+    try { profile = await botApi<Profile>(`streamers/${encodeURIComponent(discordId)}`); }
+    catch (error) { issue = error instanceof BotApiError && error.status === 404 ? '' : error instanceof BotApiError ? error.message : 'Não foi possível consultar seu perfil.'; }
+  }
+  const avatar = session.user.image;
+  const approvedMetrics = profile?.metrics.filter((metric) => metric.status === 'APPROVED') ?? [];
+  const liveHistory = profile?.lives ?? [];
+  return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 md:px-8 md:py-12">
+    <Link href="/" className="text-sm text-yellow-300">← Voltar ao site</Link>
+    <header className="glass mt-7 flex flex-col gap-5 rounded-3xl p-6 md:flex-row md:items-center md:justify-between md:p-8">
+      <div className="flex items-center gap-4">
+        {avatar ? <Image src={avatar} alt="Foto do Discord" width={72} height={72} unoptimized className="size-16 rounded-2xl border border-yellow-400/30 object-cover md:size-[72px]"/> : <div className="grid size-16 place-items-center rounded-2xl bg-yellow-400 text-2xl font-black text-black">{session.user.name?.slice(0, 1) ?? 'S'}</div>}
+        <div><p className="text-xs font-bold tracking-[.18em] text-yellow-300">ÁREA DO CRIADOR</p><h1 className="mt-1 text-3xl font-black">Olá, {profile?.displayName ?? session.user.name ?? 'criador'}.</h1><p className="mt-1 text-sm text-neutral-400">{profile ? `${category(profile.level)} · ${levelName(profile.level)}` : 'Seu painel pessoal do Distrito RP'}</p></div>
+      </div>
+      {profile && <div className="rounded-2xl border border-white/10 bg-black/20 px-5 py-3"><p className="text-[10px] font-bold tracking-widest text-neutral-500">POSIÇÃO NO RANKING</p><p className="mt-1 font-semibold">Semana <b className="text-yellow-300">{profile.rankings.weekly ? `#${profile.rankings.weekly}` : '—'}</b><span className="mx-3 text-neutral-700">·</span>Mês <b className="text-yellow-300">{profile.rankings.monthly ? `#${profile.rankings.monthly}` : '—'}</b></p></div>}
+    </header>
+
+    {issue && <div className="glass mt-6 rounded-2xl border-amber-500/20 p-5 text-sm text-amber-100">{issue}<p className="mt-2 text-xs text-neutral-400">Confira se o bot está online e se `BOT_API_URL` e `BOT_API_TOKEN` estão configurados no site.</p></div>}
+    {!profile && !issue && <section className="glass mt-6 rounded-2xl p-6"><h2 className="text-xl font-bold">Seu cadastro ainda não está ativo</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-400">Quando seu formulário de streamer for aprovado, este painel mostrará suas metas, horas aprovadas, lives, vouchers e posição nos rankings.</p><Link href="/regras" className="mt-5 inline-flex rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black">Ver níveis e requisitos</Link></section>}
+
+    {profile && <>
+      <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat title="Horas aprovadas" value={hours(profile.progress.approvedMinutes)} note="Acumulado registrado"/>
+        <Stat title="ID na cidade" value={profile.cityId ?? 'Não cadastrado'} note={profile.active ? 'Streamer ativo' : 'Perfil inativo'}/>
+        <Stat title="Prêmio mensal" value={hours(profile.goals.prizeMinimumMinutes)} note="Mínimo para concorrer"/>
+        <Stat title="Métricas aprovadas" value={String(approvedMetrics.length)} note="Somente aprovadas contam"/>
+      </section>
+
+      <section className="mt-8 grid gap-5 lg:grid-cols-2">
+        <Goal title="Meta semanal" current={profile.progress.weeklyApprovedMinutes} goal={profile.goals.weeklyMinutes}/>
+        <Goal title="Meta mensal" current={profile.progress.monthlyApprovedMinutes} goal={profile.goals.monthlyMinutes}/>
+      </section>
+
+      <section className="mt-10 grid gap-6 xl:grid-cols-[1.2fr_.8fr]">
+        <div className="glass rounded-2xl p-6"><div className="flex items-end justify-between"><div><p className="text-xs font-bold tracking-[.16em] text-yellow-300">ATIVIDADE</p><h2 className="mt-2 text-2xl font-black">Minhas lives</h2></div><span className="text-xs text-neutral-500">{liveHistory.length} recentes</span></div>
+          {liveHistory.length ? <div className="mt-5 space-y-3">{liveHistory.map((live) => <article key={live.id} className="rounded-xl border border-white/5 bg-white/[.025] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><b>{live.title}</b><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${live.endedAt ? 'bg-white/5 text-neutral-400' : 'bg-rose-500/10 text-rose-300'}`}>{live.endedAt ? 'ENCERRADA' : 'AO VIVO'}</span></div><p className="mt-2 text-xs text-neutral-500">Início: {new Date(live.startedAt).toLocaleString('pt-BR')}{live.durationMinutes ? ` · Duração ${hours(live.durationMinutes)}` : ''}</p><a href={live.link} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-yellow-300">Abrir transmissão ↗</a></article>)}</div> : <Empty>Nenhuma live registrada ainda.</Empty>}
+        </div>
+        <div className="glass rounded-2xl p-6"><p className="text-xs font-bold tracking-[.16em] text-yellow-300">RECONHECIMENTO</p><h2 className="mt-2 text-2xl font-black">Meus vouchers</h2>{profile.vouchers.length ? <div className="mt-5 space-y-3">{profile.vouchers.map((voucher) => <div key={voucher.code} className="flex items-center justify-between gap-3 rounded-xl border border-yellow-400/10 bg-yellow-400/[.035] p-4"><div><p className="font-mono font-bold text-yellow-200">{voucher.code}</p><p className="mt-1 text-xs text-neutral-500">Ciclo {voucher.cycle}</p></div><b>R$ {Number(voucher.amount).toFixed(2)}</b></div>)}</div> : <Empty>Nenhum voucher registrado ainda.</Empty>}</div>
+      </section>
+
+      <section className="glass mt-6 rounded-2xl p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold tracking-[.16em] text-yellow-300">CONFERÊNCIA</p><h2 className="mt-2 text-2xl font-black">Minhas métricas</h2></div><span className="text-xs text-neutral-500">{profile.metrics.length} registros recentes</span></div>
+        {profile.metrics.length ? <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="text-[10px] tracking-widest text-neutral-500"><tr><th className="pb-3">ENVIADA</th><th className="pb-3">DURAÇÃO</th><th className="pb-3">STATUS</th><th className="pb-3">COMPROVANTE</th></tr></thead><tbody>{profile.metrics.map((metric) => <tr key={metric.id} className="border-t border-white/5"><td className="py-3 text-neutral-400">{new Date(metric.submittedAt).toLocaleDateString('pt-BR')}</td><td className="py-3 font-semibold">{hours(metric.durationMinutes)}</td><td className="py-3"><span className={`rounded-full px-2.5 py-1 text-xs ${metric.status === 'APPROVED' ? 'bg-emerald-500/10 text-emerald-300' : metric.status === 'REJECTED' ? 'bg-rose-500/10 text-rose-300' : 'bg-amber-500/10 text-amber-200'}`}>{metric.status === 'APPROVED' ? 'Aprovada' : metric.status === 'REJECTED' ? 'Recusada' : 'Pendente'}</span>{metric.reviewReason && <p className="mt-1 max-w-xs text-xs text-rose-300">{metric.reviewReason}</p>}</td><td className="py-3">{metric.proofUrl && <a href={metric.proofUrl} target="_blank" rel="noreferrer" className="text-yellow-300">Ver comprovante ↗</a>}</td></tr>)}</tbody></table></div> : <Empty>Nenhuma métrica enviada ainda.</Empty>}
+      </section>
+      {profile.absences[0] && <div className="mt-6 rounded-2xl border border-indigo-400/15 bg-indigo-400/5 p-5 text-sm"><b>Ausência ativa</b><p className="mt-1 text-neutral-400">{profile.absences[0].reason} · retorno previsto em {new Date(profile.absences[0].expectedReturn).toLocaleDateString('pt-BR')}</p></div>}
+    </>}
   </main>;
 }
-function Card({title,value}:{title:string;value:string}) { return <div className="glass rounded-2xl p-5"><p className="text-xs font-bold tracking-widest text-neutral-500">{title.toUpperCase()}</p><p className="mt-3 text-xl font-bold text-yellow-200">{value}</p></div> }
+
+function Stat({title,value,note}:{title:string;value:string;note:string}) { return <article className="glass rounded-2xl p-5"><p className="text-[10px] font-bold tracking-[.15em] text-neutral-500">{title.toUpperCase()}</p><p className="mt-3 text-2xl font-black text-yellow-200">{value}</p><p className="mt-2 text-xs text-neutral-500">{note}</p></article> }
+function Goal({title,current,goal}:{title:string;current:number;goal:number}) { const percent = goal ? Math.min(100, Math.round(current / goal * 100)) : 0; const left = Math.max(0, goal - current); return <article className="glass rounded-2xl p-6"><div className="flex justify-between gap-4"><div><p className="text-xs font-bold tracking-widest text-yellow-300">PROGRESSO</p><h2 className="mt-2 text-xl font-bold">{title}</h2></div><b className="text-2xl text-yellow-200">{percent}%</b></div><div className="mt-5 h-3 overflow-hidden rounded-full bg-white/5"><div className="h-full rounded-full bg-gradient-to-r from-yellow-600 to-yellow-300 transition-all" style={{width:`${percent}%`}}/></div><div className="mt-3 flex justify-between text-sm"><span>{hours(current)} <span className="text-neutral-600">de {hours(goal)}</span></span><span className="text-neutral-400">{left ? `Faltam ${hours(left)}` : 'Meta atingida 🎉'}</span></div></article> }
+function Empty({children}:{children:React.ReactNode}) { return <div className="mt-4 rounded-xl border border-white/5 bg-white/[.02] px-4 py-6 text-center text-sm text-neutral-500">{children}</div> }

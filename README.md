@@ -16,11 +16,9 @@ O site não conseguirá consultar dados até o MySQL estar configurado, as migra
 
 O arquivo `.shardcloud` define o repositório como uma aplicação Next.js de produção, com build seguido do start na porta 80, conforme a exigência do proxy Shard Cloud. Conecte este repositório e a branch `main` na área Deploys; novos pushes podem disparar o redeploy automático. Configure os valores do `.env.example` como variáveis de ambiente no painel da hospedagem.
 
-## Escopo inicial
+## Painéis autenticados
 
-- Página pública de transmissões e ranking mensal alimentada pela API.
-- Login OAuth do Discord e verificação de cargo staff no servidor configurado.
-- Área inicial do criador, visão de relatórios da equipe e página de requisitos/níveis.
-- Interface de indisponibilidade explícita quando o banco/API ainda não estiverem prontos.
-
-Os próximos módulos funcionais a integrar são filas de candidatura/métricas/solicitações, histórico detalhado, exportação e CRUD de ausências/vouchers. Esses recursos exigem novos endpoints na API do bot e regras de permissão por cargo.
+- Login OAuth do Discord e avatar/nome do perfil conectado.
+- Painel pessoal com nível e categoria, metas semanal/mensal, progresso de horas aprovadas, posição nos rankings, histórico de lives e métricas, comprovantes, ausências e vouchers.
+- Área staff protegida por `DISCORD_STAFF_ROLE_IDS`, com filtros por Level 1–4, metas individuais, métricas pendentes e edição de nível/situação do cadastro.
+- Os dados privados passam pelo bot com bearer token; o site não acessa diretamente o Supabase.

@@ -2,24 +2,67 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { botApi, BotApiError, type Report } from '@/lib/bot-api';
+import { updateStreamer } from './actions';
 
-export default async function StaffPage() {
+type StaffStreamer = { id: string; discordId: string; displayName: string | null; cityId: string | null; level: string | null; active: boolean; weeklyApprovedMinutes: number; monthlyApprovedMinutes: number; weeklyGoalMinutes: number; monthlyGoalMinutes: number; pendingMetrics: number };
+const levels = [
+  ['LEVEL_4', 'Level 4 · Veterano'], ['LEVEL_3', 'Level 3 · Veterano'],
+  ['LEVEL_2', 'Level 2 · Iniciante'], ['LEVEL_1', 'Level 1 · Iniciante'],
+] as const;
+const formatHours = (minutes: number) => `${(minutes / 60).toFixed(1)}h`;
+
+export default async function StaffPage({ searchParams }: { searchParams: Promise<{ tier?: string }> }) {
   const session = await auth();
   if (!session?.user) redirect('/');
   const user = session.user as typeof session.user & { isStaff?: boolean };
   if (!user.isStaff) redirect('/');
-  let weekly: Report | null = null; let monthly: Report | null = null; let issue = '';
+  const { tier = 'ALL' } = await searchParams;
+
+  let weekly: Report | null = null; let monthly: Report | null = null; let streamers: StaffStreamer[] = []; let issue = '';
   const now = new Date();
   const monday = new Date(now); monday.setUTCHours(0, 0, 0, 0); monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  try { [weekly, monthly] = await Promise.all([botApi<Report>('reports', { from: monday.toISOString() }), botApi<Report>('reports', { from: monthStart.toISOString() })]); } catch (error) { issue = error instanceof BotApiError ? error.message : 'API indisponível.'; }
-  return <main className="mx-auto min-h-screen max-w-6xl px-5 py-10"><Link href="/" className="text-sm text-yellow-300">← Site público</Link><div className="mt-8"><p className="text-xs font-bold tracking-[.18em] text-yellow-300">OPERAÇÃO · EQUIPE</p><h1 className="mt-2 text-4xl font-black">Painel administrativo</h1><p className="mt-3 text-neutral-400">Visão geral das atividades da equipe de criadores.</p></div>
-    {issue && <div className="glass mt-7 rounded-2xl border-amber-500/20 p-5 text-sm text-amber-100">{issue}</div>}
-    {weekly && monthly && <><div className="mt-8 grid gap-4 sm:grid-cols-2"><Period title="Resumo da semana" range="Segunda até agora" report={weekly}/><Period title="Resumo do mês" range={new Date().toLocaleDateString('pt-BR',{month:'long',year:'numeric'})} report={monthly}/></div><div className="mt-8 grid gap-4 md:grid-cols-2"><Summary title="Inscrições · mês" rows={monthly.applications.map(x=>[x.status,x._count])}/><Summary title="Solicitações · mês" rows={monthly.requests.map(x=>[x.status,x._count])}/></div><p className="mt-5 text-xs text-neutral-600">Todos os números são agregados pela API a partir dos registros do bot; nenhuma contagem de demonstração é exibida.</p></>}
-    {!issue && !weekly && <div className="glass mt-8 rounded-2xl p-6 text-neutral-400">Conecte a API do bot para carregar relatórios.</div>}
+  const [reports, roster] = await Promise.allSettled([
+    Promise.all([botApi<Report>('reports', { from: monday.toISOString() }), botApi<Report>('reports', { from: monthStart.toISOString() })]),
+    botApi<StaffStreamer[]>('staff/streamers', tier === 'ALL' ? {} : { level: tier }),
+  ]);
+  if (reports.status === 'fulfilled') [weekly, monthly] = reports.value;
+  else issue = reports.reason instanceof BotApiError ? reports.reason.message : 'Não foi possível carregar os relatórios.';
+  if (roster.status === 'fulfilled') streamers = roster.value;
+  else issue ||= roster.reason instanceof BotApiError ? roster.reason.message : 'Não foi possível carregar a lista de streamers.';
+
+  const weeklyApproved = weekly?.metrics.find((item) => item.status === 'APPROVED');
+  const monthlyApproved = monthly?.metrics.find((item) => item.status === 'APPROVED');
+  const weeklyPending = weekly?.metrics.find((item) => item.status === 'PENDING');
+  return <main className="mx-auto min-h-screen max-w-7xl px-5 py-8 md:px-8 md:py-12">
+    <Link href="/" className="text-sm text-yellow-300">← Site público</Link>
+    <header className="mt-7"><p className="text-xs font-bold tracking-[.18em] text-yellow-300">OPERAÇÃO · EQUIPE</p><h1 className="mt-2 text-4xl font-black">Gestão de criadores</h1><p className="mt-3 max-w-3xl text-neutral-400">Acompanhe as metas por streamer, filtre por nível e atualize nível e situação do cadastro. Níveis 1–2 são iniciantes; níveis 3–4 são criadores veteranos.</p></header>
+    {issue && <div className="glass mt-6 rounded-2xl border-amber-500/20 p-5 text-sm text-amber-100">{issue}</div>}
+    {weekly && monthly && <section className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Stat title="Streamers cadastrados" value={String(streamers.length)}/><Stat title="Horas aprovadas · semana" value={formatHours(weeklyApproved?._sum.durationMinutes ?? 0)}/><Stat title="Horas aprovadas · mês" value={formatHours(monthlyApproved?._sum.durationMinutes ?? 0)}/><Stat title="Métricas pendentes · semana" value={String(weeklyPending?._count ?? 0)}/></section>}
+
+    <section className="mt-10"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold tracking-[.16em] text-yellow-300">EQUIPE</p><h2 className="mt-2 text-2xl font-black">Progresso individual</h2></div><span className="text-xs text-neutral-500">{streamers.length} perfil(is)</span></div>
+      <nav className="mt-5 flex flex-wrap gap-2">{[['ALL','Todos'],['LEVEL_1','Level 1'],['LEVEL_2','Level 2'],['LEVEL_3','Level 3'],['LEVEL_4','Level 4'],['UNASSIGNED','Sem nível']].map(([value,label])=><Link key={value} href={value === 'ALL' ? '/staff' : `/staff?tier=${value}`} className={`rounded-full border px-4 py-2 text-xs font-semibold ${tier === value ? 'border-yellow-400 bg-yellow-400 text-black' : 'border-white/10 bg-white/[.025] text-neutral-300 hover:border-yellow-400/30'}`}>{label}</Link>)}</nav>
+      {!streamers.length && !issue && <div className="glass mt-5 rounded-2xl p-7 text-center text-sm text-neutral-400">Nenhum streamer encontrado nesse filtro.</div>}
+      <div className="mt-5 grid gap-4 lg:grid-cols-2">{streamers.map((streamer) => <StreamerCard key={streamer.id} streamer={streamer}/>)}</div>
+    </section>
+
+    {monthly && <section className="mt-10 grid gap-4 md:grid-cols-2"><Summary title="Inscrições · mês" rows={monthly.applications.map((row) => [row.status, row._count])}/><Summary title="Solicitações · mês" rows={monthly.requests.map((row) => [row.status, row._count])}/></section>}
+    <p className="mt-7 text-xs text-neutral-600">Os dados vêm dos registros do Supabase usados pelo bot. Apenas métricas aprovadas contam para as metas.</p>
   </main>;
 }
-function Card({title,value}:{title:string;value:string}) { return <div className="glass rounded-2xl p-5"><p className="text-xs font-bold tracking-widest text-neutral-500">{title.toUpperCase()}</p><p className="mt-3 text-3xl font-black text-yellow-300">{value}</p></div> }
+
+function StreamerCard({ streamer }: { streamer: StaffStreamer }) {
+  const weekPct = streamer.weeklyGoalMinutes ? Math.min(100, Math.round(streamer.weeklyApprovedMinutes / streamer.weeklyGoalMinutes * 100)) : 0;
+  const monthPct = streamer.monthlyGoalMinutes ? Math.min(100, Math.round(streamer.monthlyApprovedMinutes / streamer.monthlyGoalMinutes * 100)) : 0;
+  const weekLeft = Math.max(0, streamer.weeklyGoalMinutes - streamer.weeklyApprovedMinutes);
+  const monthLeft = Math.max(0, streamer.monthlyGoalMinutes - streamer.monthlyApprovedMinutes);
+  return <article className="glass rounded-2xl p-5 md:p-6">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-bold">{streamer.displayName ?? `Streamer ${streamer.discordId}`}</h3><p className="mt-1 text-xs text-neutral-500">ID cidade: {streamer.cityId ?? '—'} · Discord: <a className="text-neutral-400 hover:text-yellow-300" href={`https://discord.com/users/${streamer.discordId}`} target="_blank" rel="noreferrer">{streamer.discordId}</a></p></div><span className={`rounded-full px-3 py-1 text-[10px] font-bold ${streamer.active ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-neutral-500'}`}>{streamer.active ? 'ATIVO' : 'INATIVO'}</span></div>
+    <p className="mt-4 text-xs font-semibold text-yellow-200">{streamer.level ? `${streamer.level.replace('_',' ')} · ${Number(streamer.level.at(-1)) >= 3 ? 'Criador veterano' : 'Streamer iniciante'}` : 'Sem nível definido'}{streamer.pendingMetrics ? ` · ${streamer.pendingMetrics} métrica(s) pendente(s)` : ''}</p>
+    <div className="mt-5 space-y-4"><Progress title="Meta semanal" current={streamer.weeklyApprovedMinutes} goal={streamer.weeklyGoalMinutes} percent={weekPct} left={weekLeft}/><Progress title="Meta mensal" current={streamer.monthlyApprovedMinutes} goal={streamer.monthlyGoalMinutes} percent={monthPct} left={monthLeft}/></div>
+    <form action={updateStreamer} className="mt-5 flex flex-wrap items-end gap-3 border-t border-white/5 pt-4"><input type="hidden" name="id" value={streamer.id}/><label className="min-w-44 flex-1 text-[10px] font-bold tracking-widest text-neutral-500">NÍVEL<select name="level" defaultValue={streamer.level ?? ''} className="mt-2 w-full rounded-lg border border-white/10 bg-neutral-950 px-3 py-2 text-sm text-neutral-100"><option value="">Sem nível</option>{levels.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label className="flex items-center gap-2 pb-2 text-xs text-neutral-300"><input type="checkbox" name="active" defaultChecked={streamer.active} className="accent-yellow-400"/> Ativo</label><button className="rounded-lg bg-yellow-400 px-4 py-2 text-xs font-bold text-black hover:bg-yellow-300">Salvar alterações</button></form>
+  </article>;
+}
+function Progress({title,current,goal,percent,left}:{title:string;current:number;goal:number;percent:number;left:number}) { return <div><div className="flex justify-between gap-2 text-xs"><span className="text-neutral-400">{title}</span><b>{formatHours(current)} <span className="font-normal text-neutral-600">/ {formatHours(goal)}</span></b></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/5"><div className="h-full rounded-full bg-gradient-to-r from-yellow-700 to-yellow-300" style={{width:`${percent}%`}}/></div><p className="mt-1 text-right text-[10px] text-neutral-600">{left ? `Faltam ${formatHours(left)}` : 'Meta atingida'}</p></div> }
+function Stat({title,value}:{title:string;value:string}) { return <div className="glass rounded-2xl p-5"><p className="text-[10px] font-bold tracking-[.14em] text-neutral-500">{title.toUpperCase()}</p><p className="mt-3 text-2xl font-black text-yellow-200">{value}</p></div> }
 function Summary({title,rows}:{title:string;rows:Array<[string,number]>}) { return <div className="glass rounded-2xl p-6"><h2 className="font-bold">{title}</h2>{rows.length ? rows.map(([key,count])=><p key={key} className="mt-3 flex justify-between border-b border-white/5 pb-2 text-sm"><span className="text-neutral-400">{key}</span><b>{count}</b></p>) : <p className="mt-3 text-sm text-neutral-500">Sem registros no período.</p>}</div> }
-function Period({title,range,report}:{title:string;range:string;report:Report}) { const approved=report.metrics.find(x=>x.status==='APPROVED'); const pending=report.metrics.find(x=>x.status==='PENDING'); const rejected=report.metrics.find(x=>x.status==='REJECTED'); return <section className="glass rounded-2xl p-6"><p className="text-xs font-bold tracking-widest text-yellow-300">{range.toUpperCase()}</p><h2 className="mt-2 text-xl font-bold">{title}</h2><div className="mt-5 grid grid-cols-2 gap-3"><Mini title="Horas aprovadas" value={`${((approved?._sum.durationMinutes??0)/60).toFixed(1)}h`}/><Mini title="Métricas aprovadas" value={String(approved?._count??0)}/><Mini title="Métricas pendentes" value={String(pending?._count??0)}/><Mini title="Métricas recusadas" value={String(rejected?._count??0)}/></div><div className="mt-5"><div className="flex justify-between text-xs text-neutral-500"><span>APROVADAS</span><b>{approved?._count??0}</b></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/5"><div className="h-full rounded-full bg-yellow-400" style={{width:`${Math.min(100, ((approved?._count??0)/Math.max(1,(approved?._count??0)+(pending?._count??0)+(rejected?._count??0)))*100)}%`}}/></div><div className="mt-2 flex justify-between text-[11px] text-neutral-600"><span>Pendentes: {pending?._count??0}</span><span>Recusadas: {rejected?._count??0}</span></div></div></section> }
-function Mini({title,value}:{title:string;value:string}) { return <div className="rounded-xl bg-white/[.035] p-3"><p className="text-[10px] font-semibold tracking-wide text-neutral-500">{title.toUpperCase()}</p><b className="mt-1 block text-lg text-neutral-100">{value}</b></div> }
