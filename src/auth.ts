@@ -46,19 +46,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token }) {
-      if (token.sub) {
-        const check = await checkStaffMember(token.sub.trim());
+    async jwt({ token, user, account }) {
+      // Guarda o identificador da conta Discord do próprio OAuth account.
+      // `sub` pode estar ausente ou não ser o snowflake em sessões antigas.
+      const accountId = account?.provider === 'discord' ? account.providerAccountId : undefined;
+      const candidate = accountId ?? user?.id ?? token.discordId ?? token.sub;
+      const discordId = typeof candidate === 'string' && /^\d{1,32}$/.test(candidate.trim()) ? candidate.trim() : undefined;
+      if (discordId) token.discordId = discordId;
+
+      if (discordId) {
+        const check = await checkStaffMember(discordId);
         // Se o bot/API estiver temporariamente fora, preserva o último estado conhecido.
         if (check.allowed !== undefined) token.isStaff = check.allowed;
         token.staffAccessIssue = check.issue;
-      }
+      } else token.staffAccessIssue = 'invalid_discord_user_id';
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
         const user = session.user as typeof session.user & { id?: string; isStaff?: boolean };
-        if (token.sub) user.id = token.sub;
+        if (typeof token.discordId === 'string') user.id = token.discordId;
         user.isStaff = token.isStaff === true;
         (user as typeof user & { staffAccessIssue?: string }).staffAccessIssue = token.staffAccessIssue as string | undefined;
       }
