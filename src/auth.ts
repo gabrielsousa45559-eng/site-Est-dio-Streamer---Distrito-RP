@@ -8,7 +8,7 @@ type StaffCheck = { allowed: boolean | undefined; issue?: string };
 async function checkStaffMember(discordId: string): Promise<StaffCheck> {
   const base = process.env.BOT_API_URL;
   const apiToken = process.env.BOT_API_TOKEN;
-  const guildId = process.env.DISCORD_GUILD_ID;
+  const guildId = process.env.DISCORD_GUILD_ID?.trim();
   if (!base || !apiToken || !guildId) return { allowed: undefined, issue: 'missing_api_config' };
   if (!staffRoles.length || staffRoles.some((role) => !/^\d{17,20}$/.test(role))) return { allowed: undefined, issue: 'invalid_staff_role_ids' };
   try {
@@ -19,6 +19,12 @@ async function checkStaffMember(discordId: string): Promise<StaffCheck> {
       cache: 'no-store',
       signal: AbortSignal.timeout(4000),
     });
+    if (response.status === 400) {
+      const result = await response.json().catch(() => ({})) as { error?: string };
+      if (result.error === 'invalid_guild_id') return { allowed: undefined, issue: 'invalid_guild_id' };
+      if (result.error === 'invalid_discord_user_id') return { allowed: undefined, issue: 'invalid_discord_user_id' };
+      return { allowed: undefined, issue: 'invalid_role_lookup_request' };
+    }
     if (response.status === 401) return { allowed: undefined, issue: 'bot_api_token_rejected' };
     if (response.status === 404) return { allowed: undefined, issue: 'bot_role_route_missing' };
     if (!response.ok) return { allowed: undefined, issue: `role_lookup_http_${response.status}` };
@@ -42,7 +48,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async jwt({ token }) {
       if (token.sub) {
-        const check = await checkStaffMember(token.sub);
+        const check = await checkStaffMember(token.sub.trim());
         // Se o bot/API estiver temporariamente fora, preserva o último estado conhecido.
         if (check.allowed !== undefined) token.isStaff = check.allowed;
         token.staffAccessIssue = check.issue;

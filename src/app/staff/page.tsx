@@ -19,12 +19,14 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
     const details: Record<string, string> = {
       missing_api_config: 'O site não recebeu BOT_API_URL, BOT_API_TOKEN ou DISCORD_GUILD_ID. Confira as variáveis no app do site.',
       invalid_staff_role_ids: 'DISCORD_STAFF_ROLE_IDS está vazio ou não contém IDs numéricos de cargos Discord, separados por vírgula.',
+      invalid_guild_id: 'O DISCORD_GUILD_ID do site não está em formato numérico. Coloque apenas o ID do servidor, sem colchetes ou espaços.',
+      invalid_discord_user_id: 'O Discord não forneceu um ID de usuário numérico válido nesta sessão. Saia do site e entre novamente com o Discord.',
+      invalid_role_lookup_request: 'A solicitação de consulta dos cargos chegou inválida ao bot. Confira DISCORD_GUILD_ID no app do site.',
       bot_api_token_rejected: 'O bot recusou BOT_API_TOKEN. Ele precisa ser igual a API_BEARER_TOKEN nas variáveis do app do bot.',
       bot_role_route_missing: 'O bot ainda está com uma versão anterior. Atualize/reinicie o app do bot para carregar a consulta de cargos.',
       bot_api_unreachable: 'O site não conseguiu consultar o bot. Confira se ele está online e se BOT_API_URL aponta para o domínio público do bot.',
       invalid_role_response: 'O bot respondeu sem a lista de cargos. Confira os logs do app do bot.',
       role_checked: 'A consulta funcionou, mas nenhum cargo do seu usuário corresponde aos IDs em DISCORD_STAFF_ROLE_IDS.',
-      role_lookup_http_400: 'A API rejeitou o formato do ID do servidor ou do usuário Discord. Atualize o bot pela versão mais recente; não é necessário remover ou recriar os cargos.',
     };
     const reason = details[user.staffAccessIssue ?? ''] ?? (user.staffAccessIssue?.startsWith('role_lookup_http_') ? `A consulta de cargos retornou HTTP ${user.staffAccessIssue.slice('role_lookup_http_'.length)}. Veja os logs do app do bot.` : 'Entre com a conta Discord que tem o cargo de equipe e confirme que está no servidor configurado.');
     return <main className="mx-auto min-h-screen max-w-3xl px-5 py-12"><Link href="/" className="text-sm text-yellow-300">← Voltar ao site</Link><section className="glass mt-7 rounded-3xl p-7"><p className="text-xs font-bold tracking-[.18em] text-yellow-300">ÁREA RESTRITA</p><h1 className="mt-2 text-3xl font-black">Acesso da equipe não identificado</h1><p className="mt-4 text-sm leading-6 text-neutral-300">{reason}</p></section></main>;
