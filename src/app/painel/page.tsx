@@ -6,19 +6,21 @@ import { botApi, BotApiError } from '@/lib/bot-api';
 
 type Metric = { id: string; status: string; durationMinutes: number; submittedAt: string; proofUrl: string; reviewReason: string | null };
 type Profile = {
-  displayName: string | null; cityId: string | null; level: string | null; active: boolean;
+  displayName: string | null; cityId: string | null; level: string | null; creatorType?: 'STREAMER' | 'INFLUENCER'; active: boolean;
   lives: Array<{ id: string; title: string; link: string; startedAt: string; endedAt: string | null; durationMinutes: number | null }>;
   absences: Array<{ reason: string; expectedReturn: string }>;
   metrics: Metric[]; vouchers: Array<{ code: string; amount: number; cycle: string; createdAt: string }>;
   goals: { weeklyMinutes: number; monthlyMinutes: number; prizeMinimumMinutes: number };
   progress: { weeklyApprovedMinutes: number; monthlyApprovedMinutes: number; approvedMinutes: number };
   voucherProgress?: { cycle: string; eligibleMinutes: number; requiredMinutes: number | null; remainingMinutes: number | null; reached: boolean };
+  earnings?: { totalCents: number; cycleCents: number; voucherCents: number; viewsCents: number; cycleVoucherCents: number; cycleViewsCents: number; ledger: Array<{ id: string; type: string; date: string; amountCents: number; status: string; description: string; link?: string }> };
   rankings: { weekly: number | null; monthly: number | null };
 };
 
 const hours = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}min`;
 const levelName = (level: string | null) => level?.replace('_', ' ') ?? 'Aguardando aprovação';
-const category = (level: string | null) => level === 'LEVEL_3' || level === 'LEVEL_4' ? 'Criador veterano' : 'Streamer iniciante';
+const category = (level: string | null, creatorType?: string) => creatorType === 'INFLUENCER' ? 'Influencer' : level === 'LEVEL_3' || level === 'LEVEL_4' ? 'Criador veterano' : 'Streamer iniciante';
+const money = (cents: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
 
 export default async function PanelPage() {
   const session = await auth();
@@ -38,7 +40,7 @@ export default async function PanelPage() {
     <header className="glass mt-7 flex flex-col gap-5 rounded-3xl p-6 md:flex-row md:items-center md:justify-between md:p-8">
       <div className="flex items-center gap-4">
         {avatar ? <Image src={avatar} alt="Foto do Discord" width={72} height={72} unoptimized className="size-16 rounded-2xl border border-yellow-400/30 object-cover md:size-[72px]"/> : <div className="grid size-16 place-items-center rounded-2xl bg-yellow-400 text-2xl font-black text-black">{session.user.name?.slice(0, 1) ?? 'S'}</div>}
-        <div><p className="text-xs font-bold tracking-[.18em] text-yellow-300">ÁREA DO CRIADOR</p><h1 className="mt-1 text-3xl font-black">Olá, {profile?.displayName ?? session.user.name ?? 'criador'}.</h1><p className="mt-1 text-sm text-neutral-400">{profile ? `${category(profile.level)} · ${levelName(profile.level)}` : 'Seu painel pessoal do Distrito RP'}</p></div>
+        <div><p className="text-xs font-bold tracking-[.18em] text-yellow-300">ÁREA DO CRIADOR</p><h1 className="mt-1 text-3xl font-black">Olá, {profile?.displayName ?? session.user.name ?? 'criador'}.</h1><p className="mt-1 text-sm text-neutral-400">{profile ? `${category(profile.level, profile.creatorType)}${profile.creatorType === 'INFLUENCER' ? '' : ` · ${levelName(profile.level)}`}` : 'Seu painel pessoal do Distrito RP'}</p></div>
       </div>
       {profile && <div className="rounded-2xl border border-white/10 bg-black/20 px-5 py-3"><p className="text-[10px] font-bold tracking-widest text-neutral-500">POSIÇÃO NO RANKING</p><p className="mt-1 font-semibold">Semana <b className="text-yellow-300">{profile.rankings.weekly ? `#${profile.rankings.weekly}` : '—'}</b><span className="mx-3 text-neutral-700">·</span>Mês <b className="text-yellow-300">{profile.rankings.monthly ? `#${profile.rankings.monthly}` : '—'}</b></p></div>}
     </header>
@@ -60,6 +62,10 @@ export default async function PanelPage() {
       </section>
 
       <VoucherGoal progress={profile.voucherProgress} level={profile.level}/>
+
+      <section className="glass mt-6 rounded-2xl p-6"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold tracking-[.16em] text-yellow-300">GANHOS APROVADOS</p><h2 className="mt-2 text-2xl font-black">Meu extrato</h2></div><div className="flex flex-wrap gap-6"><div><p className="text-[10px] font-bold tracking-widest text-neutral-500">VOUCHER · CICLO</p><p className="mt-1 text-lg font-black text-yellow-200">{money(profile.earnings?.cycleVoucherCents ?? 0)}</p></div><div><p className="text-[10px] font-bold tracking-widest text-neutral-500">VIEWS · CICLO</p><p className="mt-1 text-lg font-black text-yellow-200">{money(profile.earnings?.cycleViewsCents ?? 0)}</p></div><div><p className="text-[10px] font-bold tracking-widest text-neutral-500">ACUMULADO</p><p className="mt-1 text-lg font-black text-yellow-200">{money(profile.earnings?.totalCents ?? 0)}</p></div></div></div>
+        {profile.earnings?.ledger.length ? <div className="mt-5 space-y-2">{profile.earnings.ledger.map((entry) => <article key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[.025] p-4"><div><p className="font-semibold">{entry.type === 'LIVE' ? 'Live' : entry.type === 'INFLUENCER' ? 'Post Influencer' : 'Views'} <span className="ml-2 text-xs font-normal text-neutral-500">{new Date(`${entry.date}T12:00:00`).toLocaleDateString('pt-BR')}</span></p><p className="mt-1 text-xs text-neutral-500">{entry.description}</p></div><div className="flex items-center gap-3"><b className="text-yellow-200">{money(entry.amountCents)}</b>{entry.link && <a href={entry.link} target="_blank" rel="noreferrer" className="text-xs text-yellow-300">Abrir ↗</a>}</div></article>)}</div> : <Empty>Ainda não há ganhos aprovados.</Empty>}
+      </section>
 
       <section className="mt-10 grid gap-6 xl:grid-cols-[1.2fr_.8fr]">
         <div className="glass rounded-2xl p-6"><div className="flex items-end justify-between"><div><p className="text-xs font-bold tracking-[.16em] text-yellow-300">ATIVIDADE</p><h2 className="mt-2 text-2xl font-black">Minhas lives</h2></div><span className="text-xs text-neutral-500">{liveHistory.length} recentes</span></div>
