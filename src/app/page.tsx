@@ -3,19 +3,15 @@ import Image from 'next/image';
 import { ArrowUpRight, Radio, Trophy, Users, Clock3, ShieldCheck, Play } from 'lucide-react';
 import { botApi, BotApiError, type Live, type Rank } from '@/lib/bot-api';
 import { auth, signIn, signOut } from '@/auth';
+import AutoRefresh from '@/components/auto-refresh';
 
 function duration(minutes: number) { return `${Math.floor(minutes / 60)}h ${minutes % 60}m`; }
 async function liveData() { try { return { data: await botApi<Live[]>('live'), error: '' }; } catch (error) { return { data: [], error: error instanceof BotApiError ? error.message : 'API indisponível.' }; } }
-function periodStart(period: 'week' | 'month') {
-  const now = new Date();
-  if (period === 'month') return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-  const monday = new Date(now); monday.setUTCHours(0, 0, 0, 0); monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7)); return monday.toISOString();
-}
-async function rankingData(period: 'week' | 'month') { try { return { data: await botApi<Rank[]>('rankings', { from: periodStart(period) }), error: '' }; } catch (error) { return { data: [], error: error instanceof BotApiError ? error.message : 'API indisponível.' }; } }
+async function rankingData(period: 'week' | 'month') { try { return { data: await botApi<Rank[]>('rankings', { period }), error: '' }; } catch (error) { return { data: [], error: error instanceof BotApiError ? error.message : 'API indisponível.' }; } }
 
 export default async function Home() {
   const [session, lives, weekly, monthly] = await Promise.all([auth(), liveData(), rankingData('week'), rankingData('month')]);
-  return <main className="min-h-screen">
+  return <main className="min-h-screen"><AutoRefresh intervalMs={60_000}/>
     <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
       <Link href="/" className="flex items-center gap-3"><Image src="/estudio-streamer-logo-animada.gif" alt="Logo Estúdio Streamer Distrito RP" width={56} height={56} unoptimized className="size-12 rounded-full object-cover ring-1 ring-yellow-400/40"/><span><b className="block text-sm tracking-[.18em]">DISTRITO RP</b><small className="text-xs text-neutral-500">ESTÚDIO STREAMER</small></span></Link>
       <nav className="hidden items-center gap-7 text-sm text-neutral-400 md:flex"><a href="#ao-vivo">Ao vivo</a><a href="#ranking">Ranking</a><a href="#programa">Programa</a></nav>

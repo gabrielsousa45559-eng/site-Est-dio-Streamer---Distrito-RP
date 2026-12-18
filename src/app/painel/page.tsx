@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { botApi, BotApiError } from '@/lib/bot-api';
+import AutoRefresh from '@/components/auto-refresh';
 
 type Metric = { id: string; status: string; durationMinutes: number; submittedAt: string; proofUrl: string; reviewReason: string | null; liveDate?: string | null; startTime?: string | null; endTime?: string | null; averageViewers?: number | null; totalViews?: number | null; platform?: string | null };
 type Profile = {
@@ -36,7 +37,7 @@ export default async function PanelPage() {
   const avatar = session.user.image;
   const approvedMetrics = profile?.metrics.filter((metric) => metric.status === 'APPROVED') ?? [];
   const liveHistory = profile?.lives ?? [];
-  return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 md:px-8 md:py-12">
+  return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 md:px-8 md:py-12"><AutoRefresh intervalMs={60_000}/>
     <Link href="/" className="text-sm text-yellow-300">← Voltar ao site</Link>
     <header className="glass mt-7 flex flex-col gap-5 rounded-3xl p-6 md:flex-row md:items-center md:justify-between md:p-8">
       <div className="flex items-center gap-4">
